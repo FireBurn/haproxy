@@ -4835,6 +4835,7 @@ int qc_treat_rx_pkts(struct quic_conn *qc, struct quic_enc_level *cur_el,
 	int64_t largest_pn = -1;
 	unsigned int largest_pn_time_received = 0;
 	struct quic_enc_level *qel = cur_el;
+	int arm_ack_timer;
 
 	TRACE_ENTER(QUIC_EV_CONN_RXPKT, qc);
 	qel = cur_el;
@@ -4864,16 +4865,17 @@ int qc_treat_rx_pkts(struct quic_conn *qc, struct quic_enc_level *cur_el,
 			else {
 				struct quic_arng ar = { .first = pkt->pn, .last = pkt->pn };
 
+				arm_ack_timer = 0;
+
 				/* Update the list of ranges to acknowledge. */
 				if (quic_update_ack_ranges_list(qc, &qel->pktns->rx.arngs, &ar)) {
 					if (pkt->flags & QUIC_FL_RX_PACKET_ACK_ELICITING) {
-						int arm_ack_timer =
+						arm_ack_timer =
 							qc->state >= QUIC_HS_ST_COMPLETE &&
 							qel->pktns == &qc->pktns[QUIC_TLS_PKTNS_01RTT];
 
 						qel->pktns->flags |= QUIC_FL_PKTNS_ACK_REQUIRED;
 						qel->pktns->rx.nb_aepkts_since_last_ack++;
-						qc_idle_timer_rearm(qc, 1, arm_ack_timer);
 					}
 
 					if (pkt->pn > largest_pn) {
@@ -4885,6 +4887,13 @@ int qc_treat_rx_pkts(struct quic_conn *qc, struct quic_enc_level *cur_el,
 					TRACE_ERROR("Could not update ack range list",
 					            QUIC_EV_CONN_RXPKT, qc);
 				}
+
+				/* RFC 9000 10.1. Idle Timeout
+				 *
+				 * An endpoint restarts its idle timer when a packet from its peer is
+				 * received and processed successfully.
+				 */
+				qc_idle_timer_rearm(qc, 1, arm_ack_timer);
 			}
 		}
 		node = eb64_next(node);
