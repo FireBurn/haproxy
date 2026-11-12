@@ -3430,6 +3430,8 @@ static void qcc_release(struct qcc *qcc)
 		/* register streams IDs so that quic-conn layer can ignore already closed streams. */
 		qc->rx.stream_max_uni = qcc->largest_uni_r;
 		qc->rx.stream_max_bidi = qcc->largest_bidi_r;
+		qc->rx.stream_lim_uni = qcc->lfctl.ms_uni * 4;
+		qc->rx.stream_lim_bidi = qcc->lfctl.ms_bidi * 4;
 	}
 
 	tasklet_free(qcc->wait_event.tasklet);
