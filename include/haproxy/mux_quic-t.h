@@ -37,6 +37,7 @@ enum qcs_type {
 #define QC_CF_APP_SHUT  0x00000010 /* Application layer shutdown done. */
 #define QC_CF_ERR_CONN  0x00000020 /* fatal error reported by transport layer */
 #define QC_CF_WAIT_HS   0x00000040 /* MUX init before QUIC handshake completed (0-RTT) */
+#define QC_CF_GLITCH    0x00000080 /* glitch level reached and error reported */
 
 struct qcc {
 	struct connection *conn;

@@ -580,6 +580,8 @@ int qcc_report_glitch(struct qcc *qcc, int inc)
 		else {
 			qcc_set_error(qcc, QC_ERR_INTERNAL_ERROR, 0);
 		}
+
+		qcc->flags |= QC_CF_GLITCH;
 		return 1;
 	}
 
