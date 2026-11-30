@@ -1147,9 +1147,11 @@ void __peer_session_deinit(struct peer *peer)
 		/* reschedule a resync */
 		peers->resync_timeout = tick_add(now_ms, MS_TO_TICKS(5000));
 	}
-	/* reset teaching and learning flags to 0 */
+	/* reset teaching, learning and alive flags to 0 */
 	peer->flags &= PEER_TEACH_RESET;
 	peer->flags &= PEER_LEARN_RESET;
+        peer->flags &= ~PEER_F_ALIVE;
+
 	task_wakeup(peers->sync_task, TASK_WOKEN_MSG);
 }
 
@@ -1218,7 +1220,6 @@ static void peer_session_release(struct appctx *appctx)
 		HA_SPIN_LOCK(PEER_LOCK, &peer->lock);
 		if (peer->appctx == appctx)
 			__peer_session_deinit(peer);
-		peer->flags &= ~PEER_F_ALIVE;
 		HA_SPIN_UNLOCK(PEER_LOCK, &peer->lock);
 	}
 }
