@@ -83,7 +83,7 @@ smp_fetch_len(const struct arg *args, struct sample *smp, const char *kw, void *
 static int
 smp_fetch_req_ssl_st_ext(const struct arg *args, struct sample *smp, const char *kw, void *private)
 {
-	int hs_len, ext_len, bleft;
+	int rec_len, hs_len, ext_len, bleft;
 	struct channel *chn;
 	unsigned char *data;
 
@@ -114,14 +114,14 @@ smp_fetch_req_ssl_st_ext(const struct arg *args, struct sample *smp, const char 
 
 	if (bleft < 5)
 		goto too_short;
-	hs_len = (data[3] << 8) + data[4];
-	if (hs_len < 1 + 3 + 2 + 32 + 1 + 2 + 2 + 1 + 1 + 2 + 2)
+	rec_len = (data[3] << 8) + data[4];
+	if (rec_len < 1 + 3 + 2 + 32 + 1 + 2 + 2 + 1 + 1 + 2 + 2)
 		goto not_ssl_hello; /* too short to have an extension */
 
 	data += 5; /* enter TLS handshake */
 	bleft -= 5;
 
-	if (bleft < hs_len)
+	if (bleft < rec_len)
 		goto too_short;
 
 	/* Check for a complete client hello starting at <data> */
@@ -134,8 +134,8 @@ smp_fetch_req_ssl_st_ext(const struct arg *args, struct sample *smp, const char 
 	if (bleft < 4)
 		goto too_short;
 	hs_len = (data[1] << 16) + (data[2] << 8) + data[3];
-	if (hs_len < 2 + 32 + 1 + 2 + 2 + 1 + 1 + 2 + 2)
-		goto not_ssl_hello; /* too short to have an extension */
+	if (hs_len < 2 + 32 + 1 + 2 + 2 + 1 + 1 + 2 + 2 || hs_len + 4 > rec_len)
+		goto not_ssl_hello; /* too short or fragmented across multiple TLS records */
 
 	data += 4;
 	bleft -= 4;
