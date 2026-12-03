@@ -237,7 +237,8 @@ int chunk_asciiencode(struct buffer *dst, struct buffer *src, char qc)
 
 /* Compares the string in chunk <chk> with the string in <str> which must be
  * zero-terminated. Return is the same as with strcmp(). Neither is allowed
- * to be null.
+ * to be null. A chunk containing a NUL byte where <str> ends is longer than
+ * <str>, hence greater.
  */
 int chunk_strcmp(const struct buffer *chk, const char *str)
 {
@@ -250,6 +251,11 @@ int chunk_strcmp(const struct buffer *chk, const char *str)
 			diff = (unsigned char)0 - (unsigned char)*str;
 			break;
 		}
+		if (!*str) {
+			/* <str> ends before the chunk */
+			diff = (unsigned char)*s1 ? (unsigned char)*s1 : 1;
+			break;
+		}
 		diff = (unsigned char)*(s1++) - (unsigned char)*(str++);
 	} while (!diff);
 	return diff;
@@ -257,7 +263,8 @@ int chunk_strcmp(const struct buffer *chk, const char *str)
 
 /* Case-insensitively compares the string in chunk <chk> with the string in
  * <str> which must be zero-terminated. Return is the same as with strcmp().
- * Neither is allowed to be null.
+ * Neither is allowed to be null. A chunk containing a NUL byte where <str>
+ * ends is longer than <str>, hence greater.
  */
 int chunk_strcasecmp(const struct buffer *chk, const char *str)
 {
@@ -268,6 +275,11 @@ int chunk_strcasecmp(const struct buffer *chk, const char *str)
 	do {
 		if (--len < 0) {
 			diff = (unsigned char)0 - (unsigned char)*str;
+			break;
+		}
+		if (!*str) {
+			/* <str> ends before the chunk */
+			diff = (unsigned char)*s1 ? (unsigned char)*s1 : 1;
 			break;
 		}
 		diff = (unsigned char)*s1 - (unsigned char)*str;
