@@ -3066,6 +3066,7 @@ static int _hlua_listable_patref_pairs_iterator(lua_State *L, int status, lua_KC
 	struct pat_ref_elt *elt;
 	int cnt = 0;
 	unsigned int curr_gen;
+	int ret;
 
 	context_index = lua_upvalueindex(1);
 	hctx = lua_touserdata(L, context_index);
@@ -3113,16 +3114,19 @@ static int _hlua_listable_patref_pairs_iterator(lua_State *L, int status, lua_KC
 	}
 
 	LIST_APPEND(&elt->back_refs, &hctx->bref.users);
-	HA_RWLOCK_WRUNLOCK(PATREF_LOCK, &hctx->ref->ptr->lock);
 
 	hctx->bref.ref = elt->list.n;
 
 	lua_pushstring(L, elt->pattern);
-	if (elt->sample)
+	if (elt->sample) {
 		lua_pushstring(L, elt->sample);
+		ret = 2;
+	}
 	else
-		return 1;
-	return 2;
+		ret = 1;
+
+	HA_RWLOCK_WRUNLOCK(PATREF_LOCK, &hctx->ref->ptr->lock);
+	return ret;
 
 }
 /* iterator must return key as string and value as patref
