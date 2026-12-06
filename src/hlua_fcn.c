@@ -3160,7 +3160,7 @@ static int _hlua_listable_patref_pairs_iterator(lua_State *L, int status, lua_KC
 	context_index = lua_upvalueindex(1);
 	hctx = lua_touserdata(L, context_index);
 
-	HA_RWLOCK_WRLOCK(PATREF_LOCK, &hctx->ref->ptr->lock);
+	HA_RWLOCK_WRLOCK(PATREF_LOCK, &hctx->patref->lock);
 
 	if (!hctx->gen)
 		goto done;
@@ -3188,11 +3188,11 @@ static int _hlua_listable_patref_pairs_iterator(lua_State *L, int status, lua_KC
 	else
 		ret = 1;
 
-	HA_RWLOCK_WRUNLOCK(PATREF_LOCK, &hctx->ref->ptr->lock);
+	HA_RWLOCK_WRUNLOCK(PATREF_LOCK, &hctx->patref->lock);
 	return ret;
 
 done:
-	HA_RWLOCK_WRUNLOCK(PATREF_LOCK, &hctx->ref->ptr->lock);
+	HA_RWLOCK_WRUNLOCK(PATREF_LOCK, &hctx->patref->lock);
 	lua_pushnil(L);
 	return 1;
 
@@ -3222,9 +3222,10 @@ int hlua_listable_patref_pairs_gc(lua_State *L)
 	 * longer in memory scope (this can lead to invalid reads as well
 	 * as pat_ref_elt list corruption).
 	 */
-	HA_RWLOCK_WRLOCK(PATREF_LOCK, &ctx->ref->ptr->lock);
+	HA_RWLOCK_WRLOCK(PATREF_LOCK, &ctx->patref->lock);
 	LIST_DEL_INIT(&ctx->bref.users);
-	HA_RWLOCK_WRUNLOCK(PATREF_LOCK, &ctx->ref->ptr->lock);
+	HA_RWLOCK_WRUNLOCK(PATREF_LOCK, &ctx->patref->lock);
+
 	return 0;
 }
 
@@ -3247,7 +3248,8 @@ int hlua_listable_patref_pairs(lua_State *L)
 	hlua_class_function(L, "__gc", hlua_listable_patref_pairs_gc);
 	lua_setmetatable(L, -2);
 
-	ctx->ref = ref;
+	ctx->patref = ref->ptr;
+
 	LIST_INIT(&ctx->bref.users);
 
 	HA_RWLOCK_WRLOCK(PATREF_LOCK, &ref->ptr->lock);
