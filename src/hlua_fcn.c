@@ -3155,7 +3155,6 @@ static int _hlua_listable_patref_pairs_iterator(lua_State *L, int status, lua_KC
 	int context_index;
 	struct hlua_patref_iterator_context *hctx;
 	struct pat_ref_elt *elt;
-	unsigned int curr_gen;
 	int ret;
 
 	context_index = lua_upvalueindex(1);
@@ -3163,21 +3162,10 @@ static int _hlua_listable_patref_pairs_iterator(lua_State *L, int status, lua_KC
 
 	HA_RWLOCK_WRLOCK(PATREF_LOCK, &hctx->ref->ptr->lock);
 
-	if ((hctx->ref->flags & HLUA_PATREF_FL_GEN) &&
-	    pat_ref_may_commit(hctx->ref->ptr, hctx->ref->curr_gen))
-		curr_gen = hctx->ref->curr_gen;
-	else
-		curr_gen = hctx->ref->ptr->curr_gen;
+	if (!hctx->gen)
+		goto done;
 
-	if (LIST_ISEMPTY(&hctx->bref.users)) {
-		/* first iteration */
-		hctx->gen = pat_ref_gen_get(hctx->ref->ptr, curr_gen);
-		if (!hctx->gen)
-			goto done;
-		hctx->bref.ref = hctx->gen->head.n;
-	}
-	else
-		LIST_DEL_INIT(&hctx->bref.users); // drop back ref from previous iteration
+	LIST_DEL_INIT(&hctx->bref.users); // drop back ref from previous iteration
 
  next:
 	/* reached end of list? */
@@ -3186,10 +3174,12 @@ static int _hlua_listable_patref_pairs_iterator(lua_State *L, int status, lua_KC
 
 	elt = LIST_ELEM(hctx->bref.ref, struct pat_ref_elt *, list);
 
-	LIST_APPEND(&elt->back_refs, &hctx->bref.users);
-
+	/* prepare hctx for next iteration */
 	hctx->bref.ref = elt->list.n;
+	if (hctx->bref.ref != &hctx->gen->head)
+		LIST_APPEND(&LIST_ELEM(hctx->bref.ref, struct pat_ref_elt *, list)->back_refs, &hctx->bref.users);
 
+	/* push value for current iteration */
 	lua_pushstring(L, elt->pattern);
 	if (elt->sample) {
 		lua_pushstring(L, elt->sample);
@@ -3246,6 +3236,7 @@ int hlua_listable_patref_pairs(lua_State *L)
 {
 	struct hlua_patref_iterator_context *ctx;
 	struct hlua_patref *ref;
+	unsigned int curr_gen;
 
 	ref = hlua_checkudata(L, 1, class_patref_ref);
 
@@ -3258,6 +3249,20 @@ int hlua_listable_patref_pairs(lua_State *L)
 
 	ctx->ref = ref;
 	LIST_INIT(&ctx->bref.users);
+
+	HA_RWLOCK_WRLOCK(PATREF_LOCK, &ref->ptr->lock);
+
+	if ((ref->flags & HLUA_PATREF_FL_GEN) &&
+	    pat_ref_may_commit(ref->ptr, ref->curr_gen))
+		curr_gen = ref->curr_gen;
+	else
+		curr_gen = ref->ptr->curr_gen;
+
+	/* prepare first iteration */
+	ctx->gen = pat_ref_gen_get(ref->ptr, curr_gen);
+	ctx->bref.ref = ctx->gen->head.n;
+
+	HA_RWLOCK_WRUNLOCK(PATREF_LOCK, &ref->ptr->lock);
 
 	lua_pushcclosure(L, hlua_listable_patref_pairs_iterator, 1);
 	return 1;
