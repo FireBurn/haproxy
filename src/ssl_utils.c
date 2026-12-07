@@ -420,3 +420,4 @@ void exclude_tls_grease(char *input, int len, struct buffer *output)
 	if (output->size - output->data > 0 && len - ptr > 0)
 		output->area[output->data++] = input[ptr];
 }
+
