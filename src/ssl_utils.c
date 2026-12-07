@@ -285,8 +285,8 @@ int ssl_sock_get_dn_oneline(X509_NAME *a, struct buffer *out)
 
 		/* reject the whole DN if this entry carries an embedded NUL
 		 * (truncation/injection risk for NUL-terminated consumers);
-		 * trailing NUL(s) carry nothing after them so they're harmless
-		 * padding, just keep one and skip the extra ones
+		 * tolerate trailing NUL(s), but strip them all so they cannot
+		 * hide subsequent entries in the assembled DN
 		 */
 		nul = memchr(data_ptr, 0, data_len);
 		if (nul) {
@@ -296,7 +296,7 @@ int ssl_sock_get_dn_oneline(X509_NAME *a, struct buffer *out)
 				if (*q)
 					return 0;
 			}
-			data_len = nul - data_ptr + 1;
+			data_len = nul - data_ptr;
 		}
 
 		n = OBJ_obj2nid(obj);
