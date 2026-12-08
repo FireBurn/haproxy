@@ -139,6 +139,9 @@ static void fwrr_set_server_status_up(struct server *srv)
 		p->srv_act++;
 	}
 
+	/* the lookup skips a server whose current weight is 0 */
+	srv_lb_commit_status(srv);
+
 	/* note that eweight cannot be 0 here */
 	fwrr_get_srv(srv);
 	srv->npos = grp->curr_pos + (grp->next_weight + grp->curr_weight - grp->curr_pos) / srv->next_eweight;
