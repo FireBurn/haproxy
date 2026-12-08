@@ -275,6 +275,7 @@ struct server {
 
 	struct proxy *proxy;			/* the proxy this server belongs to */
 	const struct mux_proto_list *mux_proto;       /* the mux to use for all outgoing connections (specified by the "proto" keyword) */
+	unsigned int dequeue_more;              /* process_srv_queue() stopped on its batch limit */
 	unsigned maxconn, minconn;		/* max # of active sessions (0 = unlimited), min# for dynamic limit. */
 	struct srv_per_thread *per_thr;         /* array of per-thread stuff such as connections lists */
 	struct srv_per_tgroup *per_tgrp;        /* array of per-tgroup stuff such as idle conns */
