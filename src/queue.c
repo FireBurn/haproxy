@@ -358,6 +358,7 @@ int process_srv_queue(struct server *s)
 {
 	struct server *ref = s->track ? s->track : s;
 	struct proxy  *p = s->proxy;
+	int unlimited = s->maxconn == 0;
 	int maxconn;
 	int stop = 0;
 	int done = 0;
@@ -388,12 +389,12 @@ int process_srv_queue(struct server *s)
 	 * non-null, we're certain that another thread is waiting on it.
 	 */
 	while (!stop && (done < global.tune.maxpollevents || !s->served) &&
-	       s->served < (maxconn = srv_dynamic_maxconn(s))) {
+	       (s->served < (maxconn = srv_dynamic_maxconn(s)) || unlimited)) {
 		if (HA_ATOMIC_XCHG(&s->dequeuing, 1))
 			break;
 
 		HA_SPIN_LOCK(QUEUE_LOCK, &s->queue.lock);
-		while (s->served < maxconn) {
+		while (unlimited || s->served < maxconn) {
 			stop = !pendconn_process_next_strm(s, p, px_ok);
 			if (stop)
 				break;
