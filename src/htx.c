@@ -731,12 +731,13 @@ struct htx_ret htx_xfer_blks(struct htx *dst, struct htx *src, uint32_t count,
 			     enum htx_blk_type mark)
 {
 	struct htx_blk   *blk, *dstblk;
-	struct htx_blk   *srcref, *dstref;
+	struct htx_blk   *srcref;
 	enum htx_blk_type type;
-	uint32_t	  info, max, sz, ret;
+	uint32_t	  info, max, sz, ret, nbblks;
 
 	ret = htx_used_space(dst);
-	srcref = dstref = dstblk = NULL;
+	srcref = dstblk = NULL;
+	nbblks = 0;
 
 	/* blocks are not removed yet from <src> HTX message to be able to
 	 * rollback the transfer if all the headers/trailers are not copied.
@@ -777,18 +778,22 @@ struct htx_ret htx_xfer_blks(struct htx *dst, struct htx *src, uint32_t count,
 			break;
 		}
 
-		/* Save <blk> to <srcref> and <dstblk> to <dstref> when we start
-		 * to xfer headers or trailers. When EOH/EOT block is reached,
-		 * both are reset. It is mandatory to be able to rollback a
-		 * partial transfer.
+		/* Count in <nbblks> the blocks of the headers or trailers part
+		 * inserted in <dst> and save the first one of <src> in
+		 * <srcref>. <nbblks> is reset on any other block (EOH/EOT
+		 * included). It is mandatory to be able to rollback a partial
+		 * transfer. Note that no pointer on a <dst> block can be kept
+		 * here because <dst> may be defragmented when a new block is
+		 * reserved, renumbering all its blocks.
 		 */
-		if (!srcref && !dstref &&
-		    (type == HTX_BLK_REQ_SL || type == HTX_BLK_RES_SL || type == HTX_BLK_TLR)) {
-			srcref = blk;
-			dstref = dstblk;
+		if (type == HTX_BLK_REQ_SL || type == HTX_BLK_RES_SL ||
+		    type == HTX_BLK_HDR || type == HTX_BLK_TLR) {
+			if (!nbblks)
+				srcref = blk;
+			nbblks++;
 		}
-		else if (type == HTX_BLK_EOH || type == HTX_BLK_EOT)
-			srcref = dstref = NULL;
+		else
+			nbblks = 0;
 
 		/* <mark> allows a copy of the block which matched, then stop */
 		if (type == mark) {
@@ -797,31 +802,40 @@ struct htx_ret htx_xfer_blks(struct htx *dst, struct htx *src, uint32_t count,
 		}
 	}
 
-	if (unlikely(dstref)) {
+	if (unlikely(nbblks)) {
 		/* Headers or trailers part was partially xferred, so rollback
-		 * the copy by removing all block between <dstref> and <dstblk>,
-		 * both included. <dstblk> may be NULL.
+		 * the copy by removing the <nbblks> last blocks of <dst>, which
+		 * are the ones inserted since the start of this part.
 		 */
-		while (dstref && dstref != dstblk)
-			dstref = htx_remove_blk(dst, dstref);
-		if (dstblk)
-			htx_remove_blk(dst, dstblk);
+		while (nbblks--) {
+			BUG_ON(htx_is_empty(dst));
+			htx_remove_blk(dst, htx_get_tail_blk(dst));
+		}
+		dstblk = htx_get_tail_blk(dst);
 
 		/* <dst> HTX message is empty, it means the headers or trailers
-		 * part is too big to be copied at once.
+		 * part is too big to be copied at once. Nothing was xferred,
+		 * so <src> is left untouched.
 		 */
-		if (htx_is_empty(dst))
+		if (htx_is_empty(dst)) {
 			src->flags |= HTX_FL_PARSING_ERROR;
+			goto end;
+		}
+
+		/* Blocks before the headers or trailers part were xferred and
+		 * must be removed from <src>, up to <srcref> excluded.
+		 */
+		blk = srcref;
 	}
 
 	/* Now, remove xferred blocks from <src> htx message */
-	if (!blk && !srcref) {
+	if (!blk) {
 		/* End of src reached, all blocks were consumed, drain all data */
 		htx_drain(src, src->data);
 	}
 	else {
-		/* Remove all block from the head to <blk>, or <srcref> if defined, excluded */
-		srcref = (srcref ? srcref : blk);
+		/* Remove all block from the head to <blk> excluded */
+		srcref = blk;
 		for (blk = htx_get_head_blk(src); blk && blk != srcref; blk = htx_remove_blk(src, blk));
 	}
 
