@@ -51,7 +51,7 @@ char *http_find_cookie_value_end(char *s, const char *e);
 char *http_extract_cookie_value(char *hdr, const char *hdr_end,
                                 char *cookie_name, size_t cookie_name_l,
                                 int list, char **value, size_t *value_l);
-int http_parse_qvalue(const char *qvalue, const char **end);
+int http_parse_qvalue(const char *qvalue, const char *stop, const char **end);
 const char *http_find_url_param_pos(const char **chunks,
                                     const char* url_param_name,
                                     size_t url_param_name_l, char delim);
