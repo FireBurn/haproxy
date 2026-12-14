@@ -2966,7 +2966,7 @@ static struct h2s *h2c_frt_handle_headers(struct h2c *h2c, struct h2s *h2s)
 	/* now either the frame is complete or the buffer is complete */
 	if (h2s->st != H2_SS_IDLE) {
 		/* The stream exists/existed, this must be a trailers frame */
-		if (h2s->st != H2_SS_CLOSED) {
+		if (h2s->st < H2_SS_ERROR) {
 			error = h2c_decode_headers(h2c, &h2s->rxbuf, &h2s->flags, &h2s->body_len, NULL);
 			/* unrecoverable error ? */
 			if (h2c->st0 >= H2_CS_ERROR) {
@@ -2994,12 +2994,13 @@ static struct h2s *h2c_frt_handle_headers(struct h2c *h2c, struct h2s *h2s)
 			}
 			goto done;
 		}
-		/* the connection was already killed by an RST, let's consume
-		 * the data and send another RST.
+		/* the stream was already in error or killed by an RST, let's
+		 * consume the data and send another RST.
 		 */
 		error = h2c_decode_headers(h2c, &rxbuf, &flags, &body_len, NULL);
 		sess_log(h2c->conn->owner);
-		h2s = (struct h2s*)h2_error_stream;
+		if (h2s->st == H2_SS_CLOSED)
+			h2s = (struct h2s*)h2_error_stream;
 		goto send_rst;
 	}
 	else if (h2c->dsi <= h2c->max_id || !(h2c->dsi & 1)) {
@@ -3136,15 +3137,16 @@ static struct h2s *h2c_bck_handle_headers(struct h2c *h2c, struct h2s *h2s)
 		goto fail; // incomplete frame
 	}
 
-	if (h2s->st != H2_SS_CLOSED) {
+	if (h2s->st < H2_SS_ERROR) {
 		error = h2c_decode_headers(h2c, &h2s->rxbuf, &h2s->flags, &h2s->body_len, h2s->upgrade_protocol);
 	}
 	else {
-		/* the connection was already killed by an RST, let's consume
-		 * the data and send another RST.
+		/* The stream was already in error or killed by an RST, let's
+		 * consume the data and send another RST.
 		 */
 		error = h2c_decode_headers(h2c, &rxbuf, &flags, &body_len, NULL);
-		h2s = (struct h2s*)h2_error_stream;
+		if (h2s->st == H2_SS_CLOSED)
+			h2s = (struct h2s*)h2_error_stream;
 		h2c->st0 = H2_CS_FRAME_E;
 		goto send_rst;
 	}
