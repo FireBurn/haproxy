@@ -2318,13 +2318,17 @@ enum act_return http_action_req_cache_use(struct act_rule *rule, struct proxy *p
 					to_release = res;
 					to_reattach = detached ? block_ptr(res) : NULL;
 					shctx_wrlock(shctx);
-					entry_block = block_ptr(sec_entry);
 					/* Same as for the primary entry above: retain
 					 * this one under the lock that detaches its
 					 * row.
 					 */
-					retain_entry(sec_entry);
-					shctx_row_detach(shctx, entry_block);
+					if (sec_entry->complete) {
+						entry_block = block_ptr(sec_entry);
+						retain_entry(sec_entry);
+						shctx_row_detach(shctx, entry_block);
+					}
+					else
+						sec_entry = NULL;
 					shctx_wrunlock(shctx);
 				}
 				res = sec_entry;
