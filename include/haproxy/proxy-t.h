@@ -251,6 +251,8 @@ enum PR_SRV_STATE_FILE {
 #define PR_FL_BE_UNPUBLISHED     0x00000080  /* The proxy cannot be targeted by content switching rules */
 #define PR_FL_DELETED            0x00000100  /* Proxy has been deleted and must be manipulated with care */
 #define PR_FL_NON_PURGEABLE      0x00000200  /* Proxy referenced by config elements which prevent its runtime removal. */
+/* 0x00000400 and 0x00000800 unused */
+#define PR_FL_TABLE_TRIMMED      0x00001000  /* set when objects were trimmed from the table */
 
 struct stream;
 
